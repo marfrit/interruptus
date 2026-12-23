@@ -793,6 +793,8 @@ rescue sets of only 27 and 23 tasks; a single model pair; HumanEval only.
 
 ## What this unlocks
 
+*Stack context: the production mission and gates for wiring these surviving signals into `arcint` / `feyntalk` / `harcint` live in `harcint/MISSION.md`.*
+
 One build task survived its experiments, one did not. Activation-based
 routing inside a self-hosted fleet stands: the prefill you pay anyway
 yields the routing signal (API-hosted models are structurally excluded —
