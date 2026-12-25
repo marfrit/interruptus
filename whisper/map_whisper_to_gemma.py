@@ -45,14 +45,14 @@ d_A=z[f"boundary_L{AL}"].astype(np.float64)
 d_std=d_A/asd
 d_piv=pa.components_@d_std                       # into A-pivot
 kept=np.linalg.norm(d_piv)/np.linalg.norm(d_std) # PCA-subspace retention
-d_gpiv=R.T@d_piv                                 # A-pivot -> G-pivot (orthogonal)
+d_gpiv=R@d_piv                                   # A-pivot -> G-pivot (= d_piv @ R.T, inverse of Gt @ R ~ At)
 d_gstd=pg.components_.T@d_gpiv                   # reconstruct in G std space
 d_G=(d_gstd*gsd).astype(np.float32)
 d_G/=np.linalg.norm(d_G)
 print(f"PCA-subspace retention of boundary dir: {kept:.3f} (1.0 = fully in pivot span)")
 
 rng=np.random.default_rng(99)
-d_rand=rng.standard_normal(DG).astype(np.float32); d_rand/=np.linalg.norm(d_rand)
+d_rand=((pg.components_.T@rng.standard_normal(K))*gsd).astype(np.float32); d_rand/=np.linalg.norm(d_rand)  # manifold-matched 256-D control
 print(f"cos(inherited, random) = {float(d_G@d_rand):+.4f} (sanity, ~0)")
 
 for name,vec in (("boundary_gemma",d_G),("random_gemma",d_rand)):

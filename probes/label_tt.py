@@ -1,45 +1,33 @@
 #!/usr/bin/env python3
-# Label the thinking:true generations (gate_gen/*.gen.txt): extract code after </think>,
-# run HumanEval tests in the bwrap sandbox -> real thinking:true pass/fail label.
-import json, os, sys, re
+# Label thinking:true runs in work/gate_gen/ (post-audit clean version).
+# Fixes vs v1: unfinished capped runs (no </think>) are labeled 0 (fail),
+# and fixed gen_and_label.he_program() preserves prompt helper functions.
+import os, json, glob, sys
 sys.path.insert(0, os.path.expanduser("~/interruptus"))
-import gen_and_label as G   # humaneval_tasks, he_program, run_sandboxed, CODE_FENCE
+import gen_and_label as G
 
 WORK = os.path.expanduser("~/interruptus/work")
-GEN = os.path.join(WORK, "gate_gen")
+GDIR = os.path.join(WORK, "gate_gen")
+he_by = {t["task_id"].replace("/","_"): t for t in G.humaneval_tasks()}
 
-he = {("HumanEval_" + str(t["task_id"].split("/")[1])): t for t in G.humaneval_tasks()}
-
-def extract_answer_code(text):
-    # prefer the part after the last </think>
-    if "</think>" in text:
-        text = text.rsplit("</think>", 1)[1]
-    m = G.CODE_FENCE.findall(text)
-    if m:
-        return max(m, key=len)
-    return text
-
-out = []
-for fn in sorted(os.listdir(GEN)):
-    if not fn.endswith(".gen.txt"):
-        continue
-    rid = fn.replace(".gen.txt", "")
-    if rid not in he:
-        continue
-    txt = open(os.path.join(GEN, fn), errors="replace").read()
-    finished = "</think>" in txt
-    code = extract_answer_code(txt)
-    t = he[rid]
-    program = G.he_program(t, code)
-    rc, err = G.run_sandboxed(program)
-    label = 1 if rc == 0 else 0
-    out.append({"id": rid, "family": "he", "label": label, "rc": rc, "finished": finished})
-    print(f"{rid:16s} tt_label={label} finished_thinking={finished} rc={rc} err={err[:50]!r}")
-
-with open(os.path.join(WORK, "records_tt.jsonl"), "w") as f:
-    for r in out:
-        f.write(json.dumps(r) + "\n")
-np_pass = sum(r["label"] for r in out)
-print(f"\n[thinking:true labels] n={len(out)} pass={np_pass} fail={len(out)-np_pass} "
-      f"finished={sum(r['finished'] for r in out)}")
-print(f"[saved] {os.path.join(WORK,'records_tt.jsonl')}")
+out = open(os.path.join(WORK, "records_tt_clean.jsonl"), "w")
+npass = nfail = nunfin = 0
+for fp in sorted(glob.glob(os.path.join(GDIR, "*.gen.txt"))):
+    tid = os.path.basename(fp)[:-8]
+    text = open(fp).read()
+    finished = "</think>" in text
+    if not finished:
+        rc, label, err = 1, 0, "UNFINISHED_CAP"
+        nunfin += 1
+    else:
+        ans = text.split("</think>", 1)[1]
+        code, _ = G.extract_code(ans)
+        rc, err = G.run_sandboxed(G.he_program(he_by[tid], code)) if code.strip() else (1, "EMPTY")
+        label = 1 if rc == 0 else 0
+    if label: npass += 1
+    else: nfail += 1
+    rec = {"id": tid, "family": "he", "finished": finished, "rc": rc, "label": label, "err": err[:120]}
+    out.write(json.dumps(rec) + "\n")
+    print(f"{tid:14s} fin={str(finished):5s} label={label} rc={rc} err={err[:50]!r}")
+out.close()
+print(f"CLEAN TT LABELS: pass={npass} fail={nfail} unfinished={nunfin}")

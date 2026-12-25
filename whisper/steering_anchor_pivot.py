@@ -41,17 +41,20 @@ d_nat_u=d_nat/np.linalg.norm(d_nat)
 
 def build_and_transport(tag, extra_w):
     # PCA on standardized A/G anchor unions (prose+mbpp+whisper), Procrustes with weights
-    A_all=[( (Ad-amu)/asd,1),(((Amb-amu)/asd),3),(((Awh-amu)/asd),extra_w)]
-    G_all=[( (Gd-gmu)/gsd,1),(((Gmb-gmu)/gsd),3),(((Gwh-gmu)/gsd),extra_w)]
+    A_all=[( (Ad-amu)/asd,1),(((Amb-amu)/asd),3)]
+    G_all=[( (Gd-gmu)/gsd,1),(((Gmb-gmu)/gsd),3)]
+    if extra_w>0:
+        A_all.append((((Awh-amu)/asd),extra_w))
+        G_all.append((((Gwh-gmu)/gsd),extra_w))
     pa=PCA(n_components=K,svd_solver='randomized',random_state=0).fit(np.vstack([x for x,_ in A_all]))
     pg=PCA(n_components=K,svd_solver='randomized',random_state=0).fit(np.vstack([x for x,_ in G_all]))
-    At=np.vstack([np.repeat(pa.transform(x),w,axis=0) if w>1 else pa.transform(x) for x,w in A_all])
-    Gt=np.vstack([np.repeat(pg.transform(x),w,axis=0) if w>1 else pg.transform(x) for x,w in G_all])
+    At=np.vstack([np.repeat(pa.transform(x),w,axis=0) for x,w in A_all])
+    Gt=np.vstack([np.repeat(pg.transform(x),w,axis=0) for x,w in G_all])
     R,_=orthogonal_procrustes(Gt,At)
     d_std=d_A/asd
     d_piv=pa.components_@d_std
     kept=np.linalg.norm(d_piv)/np.linalg.norm(d_std)
-    d_G=(pg.components_.T@(R.T@d_piv))*gsd
+    d_G=(pg.components_.T@(R@d_piv))*gsd  # inverse of Gt @ R ~ At is R @ d_piv (= d_piv @ R.T)
     d_G_u=d_G/np.linalg.norm(d_G)
     cos=float(d_nat_u@d_G_u)
     print(f"{tag}: retention={kept:.3f}  cos(native, inherited')={cos:+.3f}")
